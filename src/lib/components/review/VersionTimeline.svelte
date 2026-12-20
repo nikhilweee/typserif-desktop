@@ -81,7 +81,7 @@
                 <PersonAvatar person={editor} sizeClass="h-5 w-5" textClass="text-[9px]" />
               {/each}
             </div>
-            <span class="truncate text-xs text-[var(--color-ink-muted)]">{editorNames(version)}</span>
+            <span class="truncate text-xs text-[var(--color-ink-muted)]">{editorNames(version)}{version.via_key ? ` · via ${version.via_key}` : ''}</span>
           </div>
         </button>
       {/each}

@@ -52,7 +52,7 @@
     <PersonAvatar person={suggestion.author ?? fallbackPerson} sizeClass="h-7 w-7" textClass="text-xs" />
     <div class="min-w-0 flex-1">
       <p class="truncate text-xs font-semibold text-[var(--color-ink)]">{suggestion.author?.name ?? 'Someone'}</p>
-      <p class="text-[10px] text-[var(--color-ink-muted)]">{formatTimestamp(suggestion.created_at)}</p>
+      <p class="text-[10px] text-[var(--color-ink-muted)]">{formatTimestamp(suggestion.created_at)}{suggestion.via_key ? ` · via ${suggestion.via_key}` : ''}</p>
     </div>
     {#if suggestion.status !== 'pending'}
       <span class="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-ink-muted)]">{statusLabels[suggestion.status]}</span>

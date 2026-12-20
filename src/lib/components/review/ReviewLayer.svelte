@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { EditorView } from "@codemirror/view";
+  import { get } from "svelte/store";
   import { app } from "#lib/ts/state.svelte";
   import { editorViewStore, reviewSessionStore, type ReviewScope } from "#lib/ts/review/session";
   import { historyOpenStore, reviewPanelOpenStore, reviewRequest } from "#lib/ts/review/client";
   import { projectScopeFromRoom } from "#lib/ts/review/endpoints";
   import { setLocalAwarenessUser } from "#lib/ts/review/awareness";
-  import { resetComments } from "#lib/ts/review/comments";
-  import { resetSuggestions, suggestingModeStore } from "#lib/ts/review/suggestions";
+  import { loadComments, resetComments } from "#lib/ts/review/comments";
+  import { watchReviewChanges } from "#lib/ts/review/live-changes";
+  import { loadSuggestions, resetSuggestions, suggestingModeStore } from "#lib/ts/review/suggestions";
   import CommentHighlights from "./CommentHighlights.svelte";
   import SuggestionHighlights from "./SuggestionHighlights.svelte";
   import SuggestionComposer from "./SuggestionComposer.svelte";
@@ -61,7 +63,15 @@
     setLocalAwarenessUser(collab.provider.awareness, { user_id: userId, username });
     reviewSessionStore.set({ scope, role, userId, doc: collab.doc, text: collab.text });
     suggestingModeStore.set(role === "suggester");
-    return clearSession;
+    const openScope = scope;
+    const stopWatching = watchReviewChanges(collab.provider.awareness, () => {
+      if (!get(reviewPanelOpenStore)) return;
+      Promise.all([loadComments(openScope), loadSuggestions(openScope)]).catch(() => {});
+    });
+    return () => {
+      stopWatching();
+      clearSession();
+    };
   });
 </script>
 

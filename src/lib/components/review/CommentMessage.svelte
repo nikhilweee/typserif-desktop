@@ -31,7 +31,7 @@
     <div class="flex items-center gap-2">
       <p class="truncate text-xs font-semibold text-[var(--color-ink)]">{comment.author?.name ?? 'Someone'}</p>
       <p class="flex-shrink-0 text-[10px] text-[var(--color-ink-muted)]" title={formatTimestamp(comment.created_at)}>
-        {formatTimestamp(comment.created_at)}{comment.updated_at ? ' (edited)' : ''}
+        {formatTimestamp(comment.created_at)}{comment.updated_at ? ' (edited)' : ''}{comment.via_key ? ` · via ${comment.via_key}` : ''}
       </p>
       {#if !editing && (isAuthor || canDelete)}
         <div class="ml-auto flex flex-shrink-0 gap-0.5">

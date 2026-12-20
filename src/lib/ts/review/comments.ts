@@ -21,6 +21,7 @@ export interface CommentView {
   quoted_text: string | null;
   created_at: string;
   updated_at: string | null;
+  via_key?: string | null;
   assigned_to?: string | null;
   assignee?: PersonSummary | null;
 }

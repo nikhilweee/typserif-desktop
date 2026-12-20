@@ -39,7 +39,15 @@ function cleanAttributes(element: Element) {
 	}
 }
 
+function removeHiddenNodes(root: Element) {
+	const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
+	const hidden: ChildNode[] = [];
+	while (walker.nextNode()) hidden.push(walker.currentNode as ChildNode);
+	for (const node of hidden) node.remove();
+}
+
 function cleanTree(root: Element) {
+	removeHiddenNodes(root);
 	const elements = [root, ...Array.from(root.querySelectorAll('*'))];
 	for (const element of elements) {
 		const blocked = element.namespaceURI !== SVG_NAMESPACE || BLOCKED_ELEMENTS.has(element.localName.toLowerCase());

@@ -23,6 +23,7 @@ export interface SuggestionView {
   resolved_by: PersonSummary | null;
   resolved_at: string | null;
   created_at: string;
+  via_key?: string | null;
 }
 
 export interface SuggestionDraft extends AnchoredRange {
