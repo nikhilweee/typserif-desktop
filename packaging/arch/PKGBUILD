@@ -1,6 +1,6 @@
 # Maintainer: SirBlobby
 pkgname=typserif-desktop
-pkgver=2.5.1
+pkgver=2.5.2
 pkgrel=1
 pkgdesc="A desktop editor for Typst documents with a built-in compiler, live preview, and optional Typserif sync"
 arch=('x86_64')
