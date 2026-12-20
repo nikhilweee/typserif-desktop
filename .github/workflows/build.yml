@@ -41,7 +41,8 @@ jobs:
       - name: Check that the tag matches the version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: grep -qF "\"version\": \"${GITHUB_REF_NAME#v}\"" src-tauri/tauri.conf.json
+        run: |
+          grep -qF "\"version\": \"${GITHUB_REF_NAME#v}\"" src-tauri/tauri.conf.json
 
       - name: Set up the build
         uses: ./.github/actions/setup
