@@ -7,8 +7,7 @@
   import type { PageGesture } from "#lib/ts/preview/preview-typing.svelte";
   import ErrorBar from "#lib/components/ErrorBar.svelte";
   import { trackVisible } from "#lib/ts/preview/viewport";
-  import { PreviewPageCache, type PreparedPage } from "#lib/ts/preview-pages";
-  import { whenIdle } from "#lib/ts/preview/idle-work";
+  import { PreviewPageCache } from "#lib/ts/preview-pages";
   import PreviewZoomMenu from "#lib/components/editor/PreviewZoomMenu.svelte";
   import { BASE_PAGE_WIDTH, clampZoom, DEFAULT_PAGE_ASPECT, fittedZoom, steppedZoom, type AvailableSpace, type ZoomMode } from "#lib/ts/preview/preview-zoom";
   import { contentSpace, currentPage, scrollToPage } from "#lib/ts/preview/preview-navigation";
@@ -27,17 +26,12 @@
     onpagedrag?: (start: PagePoint, end: PagePoint) => void;
     oncommentclick?: (threadId: string) => void;
     onopenerror?: (error: Diagnostic) => void;
-    onvisiblepages?: (pages: number[]) => void;
   }
 
-  let { compiled, diagnostics, compiling, jumpTo = null, caret = null, selection = [], marks = [], onpageclick, onpagedrag, oncommentclick, onopenerror, onvisiblepages }: Props = $props();
+  let { compiled, diagnostics, compiling, jumpTo = null, caret = null, selection = [], marks = [], onpageclick, onpagedrag, oncommentclick, onopenerror }: Props = $props();
 
   const MARKER_DURATION_MS = 900;
-  const NEAR_AT_START = new Set([1, 2, 3]);
   const pageCache = new PreviewPageCache();
-  let nearPages = $state.raw(NEAR_AT_START);
-  let preparedRevision = $state(0);
-  let shownPages: PreparedPage[] = [];
 
   let zoomMode = $state<ZoomMode>("auto");
   let manualZoom = $state(1);
@@ -49,13 +43,7 @@
   let markerTimer: ReturnType<typeof setTimeout> | undefined;
 
   const errors = $derived(diagnostics.filter((d) => d.severity === "error"));
-  const rawPages = $derived(compiled?.pages ?? []);
-  const pages = $derived.by(() => {
-    void preparedRevision;
-    shownPages = pageCache.show(rawPages, compiled?.sizes ?? [], (page) => nearPages.has(page), shownPages);
-    return shownPages;
-  });
-  const pageCount = $derived(pages.length);
+  const pages = $derived(pageCache.prepare(compiled?.pages ?? []));
   const pageAspect = $derived(pages[0]?.size ? pages[0].size.height / pages[0].size.width : DEFAULT_PAGE_ASPECT);
   const zoom = $derived(zoomMode === "manual" ? manualZoom : clampZoom(fittedZoom(zoomMode, space, pageAspect)));
 
@@ -63,33 +51,6 @@
     if (!viewport) return;
     const observer = new ResizeObserver(() => (space = contentSpace(viewport)));
     observer.observe(viewport);
-    return () => observer.disconnect();
-  });
-
-  $effect(() => {
-    void pages;
-    if (pageCache.hasAll(rawPages)) return;
-    return whenIdle((hasTime) => {
-      if (pageCache.prepareSome(rawPages, hasTime) > 0) preparedRevision++;
-    });
-  });
-
-  $effect(() => {
-    if (!viewport || pageCount === 0) return;
-    const near = new Set<number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const page = Number((entry.target as HTMLElement).dataset.page);
-          if (entry.isIntersecting) near.add(page);
-          else near.delete(page);
-        }
-        nearPages = new Set(near);
-        onvisiblepages?.([...near].sort((first, second) => first - second));
-      },
-      { root: viewport, rootMargin: "50% 0px" },
-    );
-    for (const element of viewport.querySelectorAll<HTMLElement>("[data-page]")) observer.observe(element);
     return () => observer.disconnect();
   });
 

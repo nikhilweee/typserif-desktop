@@ -15,7 +15,7 @@
     if (message.type === "pages") {
       const previous = compiled?.pages ?? [];
       const pages = Array.from({ length: message.count }, (_, index) => message.changed[index] ?? previous[index] ?? "");
-      compiled = { pages, sizes: message.sizes, stats: message.stats, diagnostics: [] };
+      compiled = { pages, stats: message.stats, diagnostics: [] };
     } else if (message.type === "status") {
       diagnostics = message.diagnostics;
       compiling = message.compiling;

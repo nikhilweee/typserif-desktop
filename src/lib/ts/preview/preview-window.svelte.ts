@@ -1,11 +1,11 @@
 import { TauriEvent, emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { Diagnostic, DocumentStats, PagePoint, PageSize } from "#lib/ts/api";
+import type { Diagnostic, DocumentStats, PagePoint } from "#lib/ts/api";
 
 export type PreviewJump = PagePoint & { seq: number };
 
 export type EditorMessage =
-  | { type: "pages"; count: number; changed: Record<number, string>; sizes: (PageSize | null)[]; stats: DocumentStats }
+  | { type: "pages"; count: number; changed: Record<number, string>; stats: DocumentStats }
   | { type: "status"; diagnostics: Diagnostic[]; compiling: boolean }
   | { type: "jump"; jump: PreviewJump };
 

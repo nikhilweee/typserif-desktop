@@ -7,13 +7,14 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use typst::diag::Warned;
+use typst::format::Complete;
 use typst_layout::PagedDocument;
+use typst_svg::SvgOptions;
 
 use super::drawing;
 use super::files::ReusedFiles;
-use super::messages::{LiveMessage, LiveRequest, WorkerRequest};
+use super::messages::{LiveMessage, LiveRequest};
 use super::saved::{self, SavedPreview};
-use super::view::View;
 use crate::compile::compiler::{extract_stats, svg_options, DocumentStats};
 use crate::db::Store;
 use crate::compile::diagnostics::{self, Diagnostic};
@@ -22,7 +23,6 @@ use crate::{compile::latex, compile::speaker_notes, compile::tectonic, drive::wo
 
 const STACK_BYTES: usize = 64 * 1024 * 1024;
 const SAVE_DELAY: Duration = Duration::from_secs(5);
-const PAGES_PER_BATCH: usize = 20;
 
 pub struct Compiled {
     pub seq: u64,
@@ -33,7 +33,7 @@ pub struct Compiled {
 type LatestCompiled = Arc<Mutex<Option<Arc<Compiled>>>>;
 
 pub struct Session {
-    requests: Sender<WorkerRequest>,
+    requests: Sender<LiveRequest>,
     latest: LatestCompiled,
 }
 
@@ -51,9 +51,6 @@ impl Session {
             files: ReusedFiles::default(),
             sources: SourceCache::default(),
             held: HashSet::new(),
-            view: View::default(),
-            view_changed: false,
-            shown: None,
             started: false,
             unsaved: None,
         };
@@ -64,7 +61,7 @@ impl Session {
         Ok(Self { requests, latest })
     }
 
-    pub fn request(&self, request: WorkerRequest) -> Result<(), String> {
+    pub fn request(&self, request: LiveRequest) -> Result<(), String> {
         self.requests.send(request).map_err(|_| "The preview has stopped".to_string())
     }
 
@@ -74,25 +71,16 @@ impl Session {
     }
 }
 
-#[derive(Clone)]
-struct Shown {
-    compiled: Arc<Compiled>,
-    hashes: Arc<Vec<String>>,
-}
-
 struct Worker {
     app: AppHandle,
     path: String,
     channel: Channel<LiveMessage>,
-    requests: Receiver<WorkerRequest>,
+    requests: Receiver<LiveRequest>,
     next_request: Option<LiveRequest>,
     latest: LatestCompiled,
     files: ReusedFiles,
     sources: SourceCache,
     held: HashSet<String>,
-    view: View,
-    view_changed: bool,
-    shown: Option<Shown>,
     started: bool,
     unsaved: Option<(String, Arc<Compiled>)>,
 }
@@ -104,41 +92,23 @@ impl Worker {
             if catch_unwind(AssertUnwindSafe(|| self.compile(request))).is_err() {
                 self.sources = SourceCache::default();
                 self.held.clear();
-                self.shown = None;
                 self.fail(seq, vec![Diagnostic::error("The compiler stopped unexpectedly".to_string())]);
             }
         }
     }
 
     fn newest_request(&mut self) -> Option<LiveRequest> {
-        loop {
-            if self.superseded() {
-                return self.next_request.take();
-            }
-            if !std::mem::take(&mut self.view_changed) {
-                let request = self.wait_for_request()?;
-                self.accept(request);
-            } else if catch_unwind(AssertUnwindSafe(|| self.draw_wanted())).is_err() {
-                self.shown = None;
-            }
+        let mut request = match self.next_request.take() {
+            Some(request) => request,
+            None => self.wait_for_request()?,
+        };
+        while let Ok(newer) = self.requests.try_recv() {
+            request = newer;
         }
+        Some(request)
     }
 
-    fn accept(&mut self, request: WorkerRequest) {
-        match request {
-            WorkerRequest::Compile(request) => {
-                self.view.look_at(&request.visible);
-                self.next_request = Some(request);
-            }
-            WorkerRequest::View { visible, whole } => {
-                self.view.look_at(&visible);
-                self.view.want_whole(whole);
-                self.view_changed = true;
-            }
-        }
-    }
-
-    fn wait_for_request(&mut self) -> Option<WorkerRequest> {
+    fn wait_for_request(&mut self) -> Option<LiveRequest> {
         if self.unsaved.is_some() {
             match self.requests.recv_timeout(SAVE_DELAY) {
                 Ok(request) => return Some(request),
@@ -168,8 +138,8 @@ impl Worker {
     }
 
     fn superseded(&mut self) -> bool {
-        while let Ok(request) = self.requests.try_recv() {
-            self.accept(request);
+        if self.next_request.is_none() {
+            self.next_request = self.requests.try_recv().ok();
         }
         self.next_request.is_some()
     }
@@ -209,48 +179,32 @@ impl Worker {
             Some(stats) => DocumentStats { pages: page_count, ..stats },
             None => extract_stats(&compiled.document),
         };
-        self.deliver(locatable, warnings, stats, compiled);
+        self.deliver(request.visible, locatable, warnings, stats, compiled);
     }
 
-    fn deliver(&mut self, locatable: bool, diagnostics: Vec<Diagnostic>, stats: DocumentStats, compiled: Arc<Compiled>) {
+    fn deliver(&mut self, visible_pages: Vec<usize>, locatable: bool, diagnostics: Vec<Diagnostic>, stats: DocumentStats, compiled: Arc<Compiled>) {
         let Compiled { seq, world, document } = &*compiled;
-        let hashes = drawing::page_hashes(document, &svg_options(document));
+        let options = svg_options(document);
+        let hashes = drawing::page_hashes(document, &options);
         let current: HashSet<&String> = hashes.iter().collect();
         self.held.retain(|hash| current.contains(hash));
-        let visible = drawing::missing(&hashes, &self.held, &self.view.visible(hashes.len()));
+        let order = drawing::drawing_order(&hashes, &self.held, &visible_pages);
 
-        let pages = self.draw(document, &hashes, &visible);
+        let pages = self.draw(document, &options, &hashes, &order.visible);
         let latest = locatable.then(|| compiled.clone());
         *self.latest.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = latest;
-        let sizes = drawing::page_sizes(document);
-        let _ = self.channel.send(LiveMessage::Update { seq: *seq, hashes: hashes.clone(), sizes, pages, stats, diagnostics });
-        self.shown = Some(Shown { compiled: compiled.clone(), hashes: Arc::new(hashes) });
+        let _ = self.channel.send(LiveMessage::Update { seq: *seq, hashes: hashes.clone(), pages, stats, diagnostics });
 
-        self.draw_wanted();
         if self.superseded() {
             return;
         }
+        let pages = self.draw(document, &options, &hashes, &order.remaining);
         let notes = speaker_notes::page_notes(world, document);
-        let _ = self.channel.send(LiveMessage::Notes { seq: *seq, notes });
+        let _ = self.channel.send(LiveMessage::Rest { seq: *seq, pages, notes });
     }
 
-    fn draw_wanted(&mut self) {
-        while !self.superseded() {
-            let Some(Shown { compiled, hashes }) = self.shown.clone() else {
-                return;
-            };
-            let mut missing = drawing::missing(&hashes, &self.held, &self.view.wanted(hashes.len()));
-            if missing.is_empty() {
-                return;
-            }
-            missing.truncate(PAGES_PER_BATCH);
-            let pages = self.draw(&compiled.document, &hashes, &missing);
-            let _ = self.channel.send(LiveMessage::More { pages });
-        }
-    }
-
-    fn draw(&mut self, document: &PagedDocument, hashes: &[String], indices: &[usize]) -> HashMap<String, String> {
-        let pages: HashMap<String, String> = drawing::draw(document, &svg_options(document), indices)
+    fn draw(&mut self, document: &PagedDocument, options: &SvgOptions<Complete>, hashes: &[String], indices: &[usize]) -> HashMap<String, String> {
+        let pages: HashMap<String, String> = drawing::draw(document, options, indices)
             .into_iter()
             .map(|(index, svg)| (hashes[index].clone(), svg))
             .collect();

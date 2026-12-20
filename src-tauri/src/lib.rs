@@ -226,7 +226,6 @@ pub fn run() {
             citations::commands::citation_sync_delete,
             compile::live::commands::live_open,
             compile::live::commands::live_compile,
-            compile::live::commands::live_view,
             compile::live::commands::live_close,
             compile::live::commands::live_cursor,
             compile::live::commands::live_click,

@@ -48,14 +48,8 @@ export interface SpeakerNote {
   svg?: string;
 }
 
-export interface PageSize {
-  width: number;
-  height: number;
-}
-
 export interface CompileResult {
   pages: string[];
-  sizes?: (PageSize | null)[];
   stats: DocumentStats;
   diagnostics: Diagnostic[];
   notes?: (SpeakerNote | null)[];

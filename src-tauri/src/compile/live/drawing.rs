@@ -6,7 +6,10 @@ use typst_svg::SvgOptions;
 
 const MAX_THREADS: usize = 8;
 
-pub type PageSize = [f64; 2];
+pub struct DrawingOrder {
+    pub visible: Vec<usize>,
+    pub remaining: Vec<usize>,
+}
 
 pub fn page_hashes(document: &PagedDocument, options: &SvgOptions<Complete>) -> Vec<String> {
     let options_key = typst::utils::hash128(&format!("{options:?}"));
@@ -17,15 +20,13 @@ pub fn page_hashes(document: &PagedDocument, options: &SvgOptions<Complete>) -> 
         .collect()
 }
 
-pub fn page_sizes(document: &PagedDocument) -> Vec<PageSize> {
-    let size_of = |page: &typst_layout::Page| [page.frame.size().x.to_pt(), page.frame.size().y.to_pt()];
-    document.pages().iter().map(size_of).collect()
-}
-
-pub fn missing(hashes: &[String], held: &HashSet<String>, indexes: &[usize]) -> Vec<usize> {
+pub fn drawing_order(hashes: &[String], held: &HashSet<String>, visible_pages: &[usize]) -> DrawingOrder {
     let mut queued = HashSet::new();
-    let is_missing = |index: &usize| hashes.get(*index).is_some_and(|hash| !held.contains(hash) && queued.insert(hash));
-    indexes.iter().copied().filter(is_missing).collect()
+    let visible_first = visible_pages.iter().filter_map(|page| page.checked_sub(1)).filter(|&index| index < hashes.len());
+    let mut missing = |index: &usize| !held.contains(&hashes[*index]) && queued.insert(hashes[*index].clone());
+    let visible = visible_first.filter(&mut missing).collect();
+    let remaining = (0..hashes.len()).filter(&mut missing).collect();
+    DrawingOrder { visible, remaining }
 }
 
 pub fn draw(document: &PagedDocument, options: &SvgOptions<Complete>, indices: &[usize]) -> Vec<(usize, String)> {
@@ -54,8 +55,15 @@ mod tests {
     }
 
     #[test]
-    fn held_equal_and_unknown_pages_are_skipped() {
+    fn visible_pages_come_first_and_held_pages_are_skipped() {
         let held = HashSet::from(["b".to_string()]);
-        assert_eq!(missing(&hashes(&["a", "b", "c", "a"]), &held, &[2, 1, 0, 3, 9]), vec![2, 0]);
+        let order = drawing_order(&hashes(&["a", "b", "c", "d"]), &held, &[2, 3]);
+        assert_eq!((order.visible, order.remaining), (vec![2], vec![0, 3]));
+    }
+
+    #[test]
+    fn equal_pages_are_drawn_once_and_missing_pages_are_ignored() {
+        let order = drawing_order(&hashes(&["a", "a", "b"]), &HashSet::new(), &[0, 1, 9]);
+        assert_eq!((order.visible, order.remaining), (vec![0], vec![2]));
     }
 }

@@ -1,20 +1,17 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { CompileResult, Diagnostic, DocumentStats, SpeakerNote } from "#lib/ts/api";
-import { sizesFromPoints } from "#lib/ts/preview-pages";
-import { onVisiblePagesChange, visiblePages } from "./viewport";
+import { visiblePages } from "./viewport";
 
 type Pages = Record<string, string>;
 
 type LiveMessage =
   | { type: "cached"; pages: string[]; stats: DocumentStats }
-  | { type: "update"; seq: number; hashes: string[]; sizes: [number, number][]; pages: Pages; stats: DocumentStats; diagnostics: Diagnostic[] }
-  | { type: "more"; pages: Pages }
-  | { type: "notes"; seq: number; notes: (SpeakerNote | null)[] | null }
+  | { type: "update"; seq: number; hashes: string[]; pages: Pages; stats: DocumentStats; diagnostics: Diagnostic[] }
+  | { type: "rest"; seq: number; pages: Pages; notes: (SpeakerNote | null)[] | null }
   | { type: "failed"; seq: number; diagnostics: Diagnostic[] };
 
 interface LiveEvents {
   onresult: (result: CompileResult, seq: number) => void;
-  onpages: (result: CompileResult) => void;
   onfailed: (diagnostics: Diagnostic[], seq: number) => void;
 }
 
@@ -22,8 +19,6 @@ export interface LiveInput {
   entrypoint?: string;
   overrides?: Record<string, string>;
 }
-
-const VIEW_DELAY_MS = 60;
 
 export class LivePreview {
   private held = new Map<string, string>();
@@ -33,9 +28,6 @@ export class LivePreview {
   private closed = false;
   private waiting: { seq: number; resolve: () => void }[] = [];
   private opened: Promise<void>;
-  private stopWatchingView: () => void;
-  private viewTimer: ReturnType<typeof setTimeout> | undefined;
-  private wantsWhole = false;
 
   constructor(
     path: string,
@@ -45,7 +37,6 @@ export class LivePreview {
     channel.onmessage = (message) => this.receive(message);
     this.opened = invoke<void>("live_open", { path, channel });
     this.opened.catch(() => {});
-    this.stopWatchingView = onVisiblePagesChange(() => this.viewSoon());
   }
 
   compile(input: LiveInput): { seq: number; finished: Promise<void> } {
@@ -57,30 +48,8 @@ export class LivePreview {
     return seq === this.lastSeq;
   }
 
-  wantWhole(whole: boolean) {
-    this.wantsWhole = whole;
-    this.sendView();
-  }
-
-  get isComplete() {
-    return this.hashes.length > 0 && this.hashes.every((hash) => this.held.has(hash));
-  }
-
-  private viewSoon() {
-    clearTimeout(this.viewTimer);
-    this.viewTimer = setTimeout(() => this.sendView(), VIEW_DELAY_MS);
-  }
-
-  private async sendView() {
-    clearTimeout(this.viewTimer);
-    await this.opened;
-    if (!this.closed) invoke("live_view", { visible: visiblePages(), whole: this.wantsWhole }).catch(() => {});
-  }
-
   detach() {
     this.closed = true;
-    this.stopWatchingView();
-    clearTimeout(this.viewTimer);
     this.answer(this.lastSeq);
   }
 
@@ -114,18 +83,13 @@ export class LivePreview {
       this.answer(message.seq);
       return;
     }
-    if (message.type === "more") {
-      this.assemble(message.pages);
-      this.events.onpages(this.result);
-      return;
-    }
     if (message.type === "update") {
       this.hashes = message.hashes;
-      this.result = { ...this.result, sizes: sizesFromPoints(message.sizes), stats: message.stats, diagnostics: message.diagnostics };
-      this.assemble(message.pages);
+      this.result = { ...this.result, stats: message.stats, diagnostics: message.diagnostics };
     } else {
       this.result = { ...this.result, notes: message.notes ?? undefined };
     }
+    this.assemble(message.pages);
     this.events.onresult(this.result, message.seq);
     this.answer(message.seq);
   }

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
-use super::messages::{LiveMessage, LiveRequest, WorkerRequest};
+use super::messages::{LiveMessage, LiveRequest};
 use super::session::{Compiled, Session};
 use crate::compile::page_marks::{self, MarkPosition, MarkRequest};
 use crate::compile::page_text::ClickSearch;
@@ -33,16 +33,8 @@ pub fn live_open(app: AppHandle, state: State<'_, LiveState>, path: String, chan
 #[tauri::command]
 pub fn live_compile(state: State<'_, LiveState>, request: LiveRequest) -> Result<(), String> {
     match state.session().as_ref() {
-        Some(session) => session.request(WorkerRequest::Compile(request)),
+        Some(session) => session.request(request),
         None => Err("The preview is not open".to_string()),
-    }
-}
-
-#[tauri::command]
-pub fn live_view(state: State<'_, LiveState>, visible: Vec<usize>, whole: bool) -> Result<(), String> {
-    match state.session().as_ref() {
-        Some(session) => session.request(WorkerRequest::View { visible, whole }),
-        None => Ok(()),
     }
 }
 

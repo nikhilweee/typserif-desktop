@@ -41,7 +41,7 @@
       if (page !== sentPages[index]) changed[index] = page;
     });
     sentPages = [...pages];
-    sendToPreviewWindow({ type: "pages", count: pages.length, changed, sizes: $state.snapshot(compiled.sizes ?? []), stats: $state.snapshot(compiled.stats) });
+    sendToPreviewWindow({ type: "pages", count: pages.length, changed, stats: $state.snapshot(compiled.stats) });
   }
 
   function sendStatus() {
