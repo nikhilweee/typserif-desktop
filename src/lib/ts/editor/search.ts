@@ -18,6 +18,7 @@ const searchPhrases = EditorState.phrases.of({
 
 const searchPanelTheme = EditorView.theme({
   ".cm-panels.cm-panels-top": {
+    zIndex: 10,
     borderBottom: "1px solid var(--color-line)",
     backgroundColor: "var(--color-surface-muted)"
   },
