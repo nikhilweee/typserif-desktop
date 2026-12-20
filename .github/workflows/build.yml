@@ -28,10 +28,10 @@ jobs:
             runner: blacksmith-4vcpu-windows-2025
             target: x86_64-pc-windows-msvc
           - name: macos-aarch64
-            runner: macos-latest
+            runner: blacksmith-6vcpu-macos-26
             target: aarch64-apple-darwin
           - name: macos-x86_64
-            runner: macos-latest
+            runner: blacksmith-6vcpu-macos-26
             target: x86_64-apple-darwin
 
     steps:
