@@ -1,4 +1,5 @@
 import { app, setError, setStatus } from "../state.svelte";
+import { trackUnsavedWork } from "../unsaved-work";
 import { pickFiles } from "../import";
 import { reviewRequest } from "../review/client";
 import { cloudShapeLibrary, saveCloudDrawingImages } from "./cloud";
@@ -29,6 +30,7 @@ export class DrawingController {
   private stopListening: (() => void) | null = null;
   private closed = false;
   private missingImages = false;
+  private readonly stopTracking = trackUnsavedWork(() => this.finishSaving());
 
   constructor(
     private readonly drawing: OpenDrawing,
@@ -107,10 +109,17 @@ export class DrawingController {
       if (this.drawing.kind === "local") await saveLocalDrawing(this.drawing.path, this.exporter, this.keepPng);
       else await saveCloudDrawingImages(this.drawing.id, this.exporter, this.keepPng);
     } catch (error) {
+      this.pending = true;
       setError(error);
     } finally {
       this.saving = false;
     }
+  }
+
+  private async finishSaving() {
+    if (!this.pending && !this.saving) return;
+    await this.saveNow();
+    if (this.pending) throw new Error("The open drawing could not be saved, so the update was not installed.");
   }
 
   toggleKeepPng() {
@@ -143,6 +152,7 @@ export class DrawingController {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.stopTracking();
     this.stopListening?.();
     if (this.pending) await this.saveNow();
     this.session?.destroy();

@@ -375,12 +375,21 @@ On Linux with the NVIDIA driver, the app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1`
 
 | Runner | Packages |
 |---|---|
-| `ubuntu-22.04` | `.deb`, `.rpm` and AppImage |
-| `windows-latest` | `.msi` and NSIS `.exe` |
-| `macos-latest` | `.dmg` and `.app` for Apple Silicon and for Intel |
-| `archlinux` container | `.pkg.tar.zst` |
+| `blacksmith-4vcpu-ubuntu-2204` | `.deb`, `.rpm` and AppImage |
+| `blacksmith-4vcpu-windows-2025` | `.msi` and NSIS `.exe` |
+| `blacksmith-6vcpu-macos-26` | `.dmg` and `.app` for Apple Silicon and for Intel |
+| `archlinux` container on `blacksmith-4vcpu-ubuntu-2604` | `.pkg.tar.zst` |
 
 It runs on every `v*` tag and can also be started by hand. A tag push also creates a draft GitHub release with every package attached, ready to review and publish. The setup shared with `ci.yml` is in `.github/actions/setup`, and the Bun version is in `.bun-version`. The Arch package is built from `packaging/arch/PKGBUILD`, which also lists its dependencies. `.github/workflows/ci.yml` type-checks the front end and checks and tests the Rust code on every push to `main` and every pull request. `.github/workflows/code-rules.yml` runs the code rules check on every pull request.
+
+### Updates inside the app
+
+The app looks for `latest.json` in the latest published release and offers **Restart and update**. Each package updates with its own kind. The Arch package and builds made without a package only link to the download page.
+
+- `src-tauri/src/system/updates.rs` checks, downloads and installs. `src/lib/ts/updates.svelte.ts` saves open work first.
+- Every package is signed. The workflow needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The matching public key is in `src-tauri/tauri.conf.json`. Keep a backup of the private key, because installed apps only accept updates signed with it.
+- `scripts/update-manifest.mjs` writes `latest.json` for the release. People get the update when the draft is published, not before.
+- The tag has to match the version in `src-tauri/tauri.conf.json`, otherwise the build stops.
 
 ### Building locally for another platform
 

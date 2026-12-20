@@ -38,22 +38,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Check that the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: grep -qF "\"version\": \"${GITHUB_REF_NAME#v}\"" src-tauri/tauri.conf.json
+
       - name: Set up the build
         uses: ./.github/actions/setup
         with:
           target: ${{ matrix.target }}
           cache-name: release-${{ matrix.target }}
 
+      - name: Remove packages from earlier builds
+        shell: bash
+        run: rm -rf "src-tauri/target/${{ matrix.target }}/release/bundle"
+
       - name: Build application
-        run: bun run tauri build --target ${{ matrix.target }}
+        run: bun run tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
           NO_STRIP: 1
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
       - name: Collect packages
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           mkdir -p packages
           bundle_dir="src-tauri/target/$TARGET/release/bundle"
@@ -61,8 +74,15 @@ jobs:
             \( -name "*.deb" -o -name "*.rpm" -o -name "typserif-desktop*.AppImage" -o -name "*.msi" -o -name "*-setup.exe" -o -name "*.dmg" \) \
             -exec cp {} packages/ \;
           if [ -d "$bundle_dir/macos" ]; then
-            tar -czf "packages/typserif-desktop_$TARGET.app.tar.gz" -C "$bundle_dir/macos" "Typserif Desktop.app"
+            cp "$bundle_dir/macos/Typserif Desktop.app.tar.gz" "packages/typserif-desktop_$TARGET.app.tar.gz"
           fi
+          version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' src-tauri/tauri.conf.json)"
+          for package in packages/*; do
+            case "$package" in
+              *.dmg) ;;
+              *) bun run tauri signer sign --app-version "$version" "$package" ;;
+            esac
+          done
           ls -la packages
 
       - name: Upload packages
@@ -124,12 +144,18 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
           path: packages
           pattern: typserif-desktop-*
           merge-multiple: true
+
+      - name: Describe the update for installed apps
+        run: node scripts/update-manifest.mjs packages "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
 
       - name: Create draft release
         uses: softprops/action-gh-release@v3

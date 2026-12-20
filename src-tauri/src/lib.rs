@@ -46,18 +46,20 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(system::quick_capture::plugin())
         .setup(|app| {
             let store = Store::open(app.handle())?;
             let mut settings = load_settings(app.handle(), &store)?;
             accounts::saved::activate(&store, &mut settings)?;
+            let just_updated = system::updates::take_restart_marker(&store, &mut settings)?;
             app.manage(store);
             fonts::user::connect(app.handle());
             cloud::mirror::start(app.handle());
             packages::server::connect(app.handle());
             compile::tectonic::connect(app.handle());
             app.state::<BackgroundSync>().set_enabled(app.handle(), settings.background_sync);
-            system::tray::start(app.handle(), settings.keep_in_tray, settings.minimize_on_close);
+            system::tray::start(app.handle(), settings.keep_in_tray, settings.minimize_on_close, !just_updated);
             system::quick_capture::start(app.handle(), settings.quick_capture);
             compile::cache::spawn_eviction()?;
             let handle = app.handle().clone();
@@ -77,6 +79,7 @@ pub fn run() {
         .manage(system::tray::TrayState::default())
         .manage(cloud::mirror::MirrorState::default())
         .manage(system::opened_files::OpenedFiles::default())
+        .manage(system::updates::PendingUpdate::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" && system::tray::hides_on_close(window.app_handle()) {
@@ -149,6 +152,11 @@ pub fn run() {
             system::quick_capture::set_quick_capture,
             system::quick_capture::quick_capture_enabled,
             system::quick_capture::save_quick_note,
+            system::updates::check_for_update,
+            system::updates::download_update,
+            system::updates::install_update,
+            system::updates::automatic_update_checks,
+            system::updates::set_automatic_update_checks,
             drive::entries::browse_workspace,
             drive::entries::create_folder_entry,
             drive::entries::create_document_entry,

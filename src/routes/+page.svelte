@@ -37,6 +37,7 @@
   import AppDialogs from "#lib/components/page/AppDialogs.svelte";
   import AppHeader from "#lib/components/page/AppHeader.svelte";
   import AppNotices from "#lib/components/page/AppNotices.svelte";
+  import UpdateNotice from "#lib/components/page/UpdateNotice.svelte";
   import CloudDialogs from "#lib/components/page/CloudDialogs.svelte";
   import DropOverlay from "#lib/components/page/DropOverlay.svelte";
   import EditorSidebar from "#lib/components/page/EditorSidebar.svelte";
@@ -96,6 +97,7 @@
   import { exportAs } from "#lib/ts/page/export-actions";
   import { onAppMenu, onOpenedFiles } from "#lib/ts/app-events";
   import { importFiles } from "#lib/ts/page/target-actions";
+  import { startUpdateChecks, updates } from "#lib/ts/updates.svelte";
   import type { PresentationLayout } from "#lib/ts/presentation-sync";
   import { hiddenSourceClass, sourcePopupClass } from "#lib/ts/preview/hidden-source";
   import { previewTypingKeys } from "#lib/ts/preview/typing-keys";
@@ -244,6 +246,10 @@
       settings: () => {
         if (dialogs.current.kind === "none") dialogs.current = { kind: "settings" };
       },
+      "check-for-updates": () => {
+        if (dialogs.current.kind === "none") dialogs.current = { kind: "settings", section: "system" };
+        updates.check();
+      },
       save: saveWithFormatting,
       "export-pdf": () => {
         if (app.view === "editor") exportAs("pdf");
@@ -254,6 +260,7 @@
       "show-shortcuts": showShortcuts,
     });
     const openedFiles = onOpenedFiles(openTarget);
+    const stopUpdateChecks = startUpdateChecks();
 
     registerHotkey("search", (event) => {
       if (app.view !== "files" || !searchBar) return;
@@ -312,6 +319,7 @@
 
     return () => {
       unregisterPageActions();
+      stopUpdateChecks();
       downloads.then((unlisten) => unlisten());
       appMenu.then((unlisten) => unlisten());
       openedFiles.then((unlisten) => unlisten());
@@ -325,6 +333,9 @@
     <AppHeader view={editorView} bind:searchBar onpresent={(layout) => (presentationLayout = layout)} />
   </div>
   <AppNotices />
+  <div data-focus-hidden class="contents">
+    <UpdateNotice />
+  </div>
 
   <div class="flex min-h-0 flex-1">
     {#if app.view === "files"}

@@ -26,6 +26,10 @@ pub fn open_window(app: &AppHandle) {
     }
 }
 
+pub fn is_open(app: &AppHandle) -> bool {
+    app.get_webview_window(WINDOW_LABEL).is_some_and(|window| window.is_visible().unwrap_or(false))
+}
+
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, _shortcut, event| {

@@ -5,6 +5,7 @@
   import SettingsHeader from "./SettingsHeader.svelte";
   import SettingsRow from "./SettingsRow.svelte";
   import ToggleSwitch from "./ToggleSwitch.svelte";
+  import UpdatesCard from "./UpdatesCard.svelte";
   import { setKeepInTray, setLaunchAtLogin, setMinimizeOnClose, systemOptions, type SystemOptions, quickCaptureEnabled, setQuickCapture } from "#lib/ts/system-options";
 
   let options = $state<SystemOptions | null>(null);
@@ -50,6 +51,7 @@
       </SettingsRow>
     {/if}
   </SettingsCard>
+  <UpdatesCard />
   <LatexEngineCard />
   {#if problem}
     <p class="text-xs text-[var(--color-danger)]" role="alert">{problem}</p>

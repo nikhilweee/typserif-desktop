@@ -15,6 +15,7 @@ fn app_submenu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
         true,
         &[
             &PredefinedMenuItem::about(app, Some("About Typserif Desktop"), None)?,
+            &action(app, "check-for-updates", "Check for Updates...", None)?,
             &PredefinedMenuItem::separator(app)?,
             &action(app, "settings", "Settings...", Some("CmdOrCtrl+,"))?,
             &PredefinedMenuItem::separator(app)?,

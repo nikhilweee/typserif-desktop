@@ -37,6 +37,13 @@
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgyQTg1RTdBMzM3RUM3MTMKUldRVHgzNHplbDZvZ29LS3BKb3c2NXVOS0pVb2hsSlU4aDFjN0NNdzM1OW1RenBhRkZOMmNXS0cK",
+      "endpoints": ["https://github.com/sudotea/typserif-desktop/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

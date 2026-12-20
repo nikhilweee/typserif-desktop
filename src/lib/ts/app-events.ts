@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 export type AppMenuAction =
   | "settings"
+  | "check-for-updates"
   | "save"
   | "export-pdf"
   | "go-to-file"

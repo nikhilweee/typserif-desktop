@@ -89,7 +89,7 @@ fn add_icon(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-pub fn start(app: &AppHandle, keep_in_tray: bool, minimize_on_close: bool) {
+pub fn start(app: &AppHandle, keep_in_tray: bool, minimize_on_close: bool, may_start_hidden: bool) {
     app.state::<TrayState>().minimize_on_close.store(minimize_on_close, Ordering::SeqCst);
     if !keep_in_tray {
         return;
@@ -98,7 +98,7 @@ pub fn start(app: &AppHandle, keep_in_tray: bool, minimize_on_close: bool) {
         eprintln!("{problem}");
         return;
     }
-    if std::env::args().any(|argument| argument == HIDDEN_ARGUMENT) {
+    if may_start_hidden && std::env::args().any(|argument| argument == HIDDEN_ARGUMENT) {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.hide();
         }

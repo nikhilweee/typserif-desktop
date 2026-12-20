@@ -81,6 +81,10 @@ pub struct Settings {
     pub mirror_folder: Option<String>,
     #[serde(default = "turned_on")]
     pub quick_capture: bool,
+    #[serde(default = "turned_on")]
+    pub check_for_updates: bool,
+    #[serde(default)]
+    pub restarted_by_update: bool,
 }
 
 fn turned_on() -> bool {
@@ -107,6 +111,8 @@ impl Settings {
             saved_accounts: Vec::new(),
             mirror_folder: None,
             quick_capture: true,
+            check_for_updates: true,
+            restarted_by_update: false,
         }
     }
 }

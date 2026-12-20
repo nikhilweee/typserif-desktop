@@ -32,7 +32,7 @@ export type Dialog =
   | { kind: "rename-file"; path: string }
   | { kind: "delete-file"; paths: string[] }
   | { kind: "login" }
-  | { kind: "settings"; section?: "citations" | "hotkeys" }
+  | { kind: "settings"; section?: "citations" | "hotkeys" | "system" }
   | { kind: "go-to-file" }
   | { kind: "find-in-files" }
   | { kind: "shortcuts" }
