@@ -37,7 +37,7 @@
       </div>
     {:else}
       <div class="min-h-0 flex-1">
-        <Preview compiled={preview.compiled} diagnostics={preview.diagnostics} compiling={preview.compiled === null} />
+        <Preview compiled={preview.compiled} diagnostics={preview.diagnostics} compiling={preview.compiled === null} onvisiblepages={(pages) => preview.lookAt(pages)} />
       </div>
     {/if}
   </div>

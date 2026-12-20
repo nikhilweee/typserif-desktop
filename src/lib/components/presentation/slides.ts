@@ -10,8 +10,9 @@ export interface Slide {
 
 export const defaultAspectRatio = 16 / 9;
 
-export function collectSlides(pages: string[], notes: (SpeakerNote | null)[] = []): Slide[] {
+export function collectSlides(pages: string[], notes: (SpeakerNote | null)[] = [], known: { pages: string[]; slides: Slide[] } = { pages: [], slides: [] }): Slide[] {
   return pages.map((page, index) => {
+    if (known.slides[index] && known.pages[index] === page) return known.slides[index];
     const markup = safeSvg(page);
     const size = pageSize(markup);
     const aspectRatio = size ? size.width / size.height : defaultAspectRatio;

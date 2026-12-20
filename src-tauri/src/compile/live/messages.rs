@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use super::drawing::PageSize;
 use crate::compile::compiler::DocumentStats;
 use crate::compile::diagnostics::Diagnostic;
 use crate::compile::speaker_notes::Note;
@@ -13,6 +14,11 @@ pub struct LiveRequest {
     pub visible: Vec<usize>,
 }
 
+pub enum WorkerRequest {
+    Compile(LiveRequest),
+    View { visible: Vec<usize>, whole: bool },
+}
+
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum LiveMessage {
@@ -23,13 +29,16 @@ pub enum LiveMessage {
     Update {
         seq: u64,
         hashes: Vec<String>,
+        sizes: Vec<PageSize>,
         pages: HashMap<String, String>,
         stats: DocumentStats,
         diagnostics: Vec<Diagnostic>,
     },
-    Rest {
-        seq: u64,
+    More {
         pages: HashMap<String, String>,
+    },
+    Notes {
+        seq: u64,
         notes: Option<Vec<Option<Note>>>,
     },
     Failed {

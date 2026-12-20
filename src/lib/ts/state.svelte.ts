@@ -725,12 +725,23 @@ function openLivePreview(path: string) {
       recordShownResult(seq);
       if (preview.isLatest(seq)) app.compiling = false;
     },
+    onpages(result) {
+      app.compiled = result;
+    },
     onfailed(diagnostics, seq) {
       app.diagnostics = diagnostics;
       if (preview.isLatest(seq)) app.compiling = false;
     },
   });
   livePreview = preview;
+}
+
+export function loadEveryPage(wanted: boolean) {
+  livePreview?.wantWhole(wanted);
+}
+
+export function hasEveryPage() {
+  return livePreview?.isComplete ?? true;
 }
 
 function closeLivePreview() {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import PresentationHeader from "./presentation/PresentationHeader.svelte";
   import PresentationToolbar from "./presentation/PresentationToolbar.svelte";
@@ -30,6 +30,7 @@
   } from "#lib/ts/presentation-sync";
   import { setHotkeysPaused } from "#lib/ts/hotkeys";
   import type { SpeakerNote } from "#lib/ts/api";
+  import { hasEveryPage, loadEveryPage } from "#lib/ts/state.svelte";
 
   interface Props {
     mode?: PresentationLayout;
@@ -48,7 +49,9 @@
   const session = crypto.randomUUID();
   const isSpeaker = $derived(mode === "speaker");
 
-  let slides = $state<Slide[]>([]);
+  let slides = $state.raw<Slide[]>([]);
+  let collectedPages: string[] = [];
+  let collecting = true;
   let currentSlide = $state(0);
   let tool = $state<DrawingTool>("laser");
   let color = $state("#ef4444");
@@ -192,10 +195,23 @@
     }
   }
 
+  function sendSlides() {
+    sendToAudience(session, { type: "slides", slides: audienceSlides($state.snapshot(slides)) });
+  }
+
+  $effect(() => {
+    const loadedPages = pages;
+    if (!collecting) return;
+    slides = collectSlides(loadedPages, untrack(() => notes), { pages: collectedPages, slides: untrack(() => slides) });
+    collectedPages = loadedPages;
+    collecting = !hasEveryPage();
+    if (untrack(() => audienceConnected)) sendSlides();
+  });
+
   function handleAudienceMessage(message: AudienceMessage) {
     if (message.type === "hello") {
       audienceConnected = true;
-      sendToAudience(session, { type: "slides", slides: audienceSlides($state.snapshot(slides)) });
+      sendSlides();
       sendState();
       sendLaser();
     } else if (message.type === "key") {
@@ -212,7 +228,7 @@
   });
 
   onMount(() => {
-    slides = collectSlides(pages, notes);
+    loadEveryPage(true);
     setHotkeysPaused(true);
     (document.activeElement as HTMLElement | null)?.blur();
 
@@ -236,6 +252,7 @@
 
     return () => {
       unmounted = true;
+      loadEveryPage(false);
       window.clearInterval(timer);
       window.clearTimeout(hideControlsTimeout);
       setHotkeysPaused(false);

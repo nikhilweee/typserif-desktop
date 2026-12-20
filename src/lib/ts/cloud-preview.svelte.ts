@@ -1,12 +1,13 @@
 import type { CompileResult, Diagnostic, DocumentStats } from "./api";
+import { sizesFromPoints } from "./preview-pages";
 import { wsUrl } from "./yjs-client";
 
 type Pages = Record<string, string>;
 type ServerDiagnostic = { message: string; severity: string; file?: string; hints?: string[] };
 
 type ServerMessage =
-  | { type: "update"; version: number; hashes?: string[]; pages: Pages; stats?: DocumentStats; errors: ServerDiagnostic[] }
-  | { type: "more"; version: number; pages: Pages }
+  | { type: "update"; version: number; hashes?: (string | null)[]; sizes?: ([number, number] | null)[]; pages: Pages; stats?: DocumentStats; errors: ServerDiagnostic[] }
+  | { type: "more"; version: number; hashes?: Record<number, string>; pages: Pages }
   | { type: "other" };
 
 const RETRY_MIN_MS = 1000;
@@ -24,7 +25,9 @@ export class CloudPreview {
   refused = $state(false);
 
   private held = new Map<string, string>();
-  private hashes: string[] = [];
+  private hashes: (string | null)[] = [];
+  private sizes: CompileResult["sizes"] = [];
+  private visible: number[] = [];
   private version = 0;
   private socket: WebSocket | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -41,6 +44,16 @@ export class CloudPreview {
     this.connect();
   }
 
+  lookAt(pages: number[]) {
+    this.visible = pages;
+    this.sendVisible();
+  }
+
+  private sendVisible() {
+    if (this.visible.length === 0 || this.socket?.readyState !== WebSocket.OPEN) return;
+    this.socket.send(JSON.stringify({ type: "viewport", pages: this.visible }));
+  }
+
   close() {
     this.closed = true;
     clearTimeout(this.retryTimer);
@@ -49,7 +62,7 @@ export class CloudPreview {
 
   private connect() {
     const path = `/yjs/preview/${this.kind}/${encodeURIComponent(this.id)}`;
-    const socket = new WebSocket(`${wsUrl(this.serverUrl)}${path}?token=${encodeURIComponent(this.deviceToken)}`);
+    const socket = new WebSocket(`${wsUrl(this.serverUrl)}${path}?partial=1&token=${encodeURIComponent(this.deviceToken)}`);
     let opened = false;
     this.socket = socket;
     socket.onopen = () => {
@@ -58,6 +71,7 @@ export class CloudPreview {
       this.refusedCount = 0;
       this.retryDelay = RETRY_MIN_MS;
       if (this.held.size > 0) socket.send(JSON.stringify({ type: "known", hashes: [...this.held.keys()] }));
+      this.sendVisible();
     };
     socket.onmessage = (event) => this.receive(String(event.data));
     socket.onclose = () => {
@@ -80,20 +94,23 @@ export class CloudPreview {
       this.version = message.version;
       this.diagnostics = message.errors.map(toDiagnostic);
       if (message.hashes) this.hashes = message.hashes;
+      if (message.sizes) this.sizes = sizesFromPoints(message.sizes);
       this.show(message.pages, message.stats);
     } else if (message.type === "more" && message.version === this.version) {
-      this.show(message.pages);
+      const { hashes = {}, pages } = message;
+      this.hashes = this.hashes.map((hash, index) => hashes[index] ?? hash);
+      this.show(pages);
     }
   }
 
   private show(received: Pages, stats = this.compiled?.stats) {
     for (const [hash, svg] of Object.entries(received)) this.held.set(hash, svg);
     const previous = this.compiled?.pages ?? [];
-    const pages = this.hashes.map((hash, index) => this.held.get(hash) ?? previous[index] ?? "");
+    const pages = this.hashes.map((hash, index) => (hash ? this.held.get(hash) : undefined) ?? previous[index] ?? "");
     const current = new Set(this.hashes);
     for (const hash of this.held.keys()) {
       if (!current.has(hash)) this.held.delete(hash);
     }
-    this.compiled = { pages, stats: stats ?? { pages: pages.length, words: 0, characters: 0 }, diagnostics: this.diagnostics };
+    this.compiled = { pages, sizes: this.sizes, stats: stats ?? { pages: pages.length, words: 0, characters: 0 }, diagnostics: this.diagnostics };
   }
 }
