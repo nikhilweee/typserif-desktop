@@ -145,9 +145,6 @@
       {#if !collapsed}
         <span class="flex-1 text-[11px] text-[var(--color-ink-subtle)]">{version ? `v${version}` : ""}</span>
       {/if}
-      <button class="icon-btn" title="Settings" aria-label="Settings" onclick={onsettings}>
-        <Icon icon="ph:gear-six" class="text-base" />
-      </button>
       <button class="icon-btn" title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} onclick={toggleCollapsed}>
         <Icon icon="ph:sidebar-simple" class="text-base" />
       </button>

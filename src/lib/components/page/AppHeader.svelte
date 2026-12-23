@@ -226,6 +226,7 @@
     class="icon-btn"
     onclick={() => (dialogs.current = { kind: "settings" })}
     aria-label="Settings"
+    title="Settings"
   >
     <Icon icon="ph:gear-six" />
   </button>
